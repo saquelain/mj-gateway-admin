@@ -52,6 +52,16 @@ interface ClientDocument {
   createdAt: string
 }
 
+interface ProductAccess {
+  product_id: number
+  code: string
+  name: string
+  default_price: string
+  access_status: string | null
+  effective_price: string
+  custom_price: string | null
+}
+
 function ClientDetail() {
     console.log('ClientDetail rendering, clientId:', Route.useParams())
 
@@ -67,10 +77,18 @@ function ClientDetail() {
   const [uploadFile, setUploadFile] = useState<File | null>(null)
   const [uploadDocNumber, setUploadDocNumber] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [products, setProducts] = useState<ProductAccess[]>([])
+  const [priceInputs, setPriceInputs] = useState<Record<number, string>>({})
+  const [accessActioning, setAccessActioning] = useState<number | null>(null)
 
   function loadDocuments() {
     return apiFetch<{ documents: ClientDocument[] }>(`/admin/clients/${clientId}/documents`)
       .then((res) => setDocuments(res.documents))
+  }
+
+  function loadProducts() {
+    return apiFetch<{ products: ProductAccess[] }>(`/admin/clients/${clientId}/access`)
+      .then((res) => setProducts(res.products))
   }
 
   useEffect(() => {
@@ -80,6 +98,7 @@ function ClientDetail() {
       apiFetch<{ transactions: Transaction[] }>(`/admin/clients/${clientId}/wallet/transactions?limit=20`),
       apiFetch<{ documentTypes: DocumentType[] }>(`/admin/clients/meta/document-types`),
       loadDocuments(),
+      loadProducts(),
     ])
       .then(([clientRes, walletRes, txRes, typesRes]) => {
         setClient(clientRes.client)
@@ -134,6 +153,35 @@ function ClientDetail() {
       setClient(clientRes.client)
     } catch (err) {
       alert(err instanceof ApiError ? err.message : 'Review failed')
+    }
+  }
+
+  async function handleGrantAccess(productCode: string) {
+    setAccessActioning(productCode as any)
+    try {
+      await apiFetch(`/admin/clients/${clientId}/access`, {
+        method: 'POST',
+        body: { productCode },
+      })
+      await loadProducts()
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to grant access')
+    } finally {
+      setAccessActioning(null)
+    }
+  }
+  
+  async function handleSetPrice(productCode: string, productId: number) {
+    const price = priceInputs[productId]
+    if (!price) return
+    try {
+      await apiFetch(`/admin/clients/${clientId}/pricing`, {
+        method: 'PUT',
+        body: { productCode, price: Number(price) },
+      })
+      await loadProducts()
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to set price')
     }
   }
 
@@ -277,6 +325,60 @@ function ClientDetail() {
             {uploading ? 'Uploading...' : 'Upload'}
           </button>
         </form>
+      </div>
+
+      <div className="mt-6 rounded bg-white p-4 shadow-sm">
+        <h2 className="mb-3 font-semibold text-gray-700">API Access & Pricing</h2>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b text-gray-500">
+              <th className="py-2">Product</th>
+              <th className="py-2">Default Price</th>
+              <th className="py-2">Effective Price</th>
+              <th className="py-2">Access</th>
+              <th className="py-2">Set Custom Price</th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((p) => (
+              <tr key={p.product_id} className="border-b">
+                <td className="py-2">{p.name}</td>
+                <td className="py-2">₹{p.default_price}</td>
+                <td className="py-2 font-medium">₹{p.effective_price}</td>
+                <td className="py-2">
+                  {p.access_status === 'active' ? (
+                    <span className="rounded bg-green-100 px-2 py-1 text-xs text-green-700">Granted</span>
+                  ) : (
+                    <button
+                      onClick={() => handleGrantAccess(p.code)}
+                      className="rounded bg-blue-600 px-2 py-1 text-xs text-white hover:bg-blue-700"
+                    >
+                      Grant Access
+                    </button>
+                  )}
+                </td>
+                <td className="py-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder={p.effective_price}
+                      value={priceInputs[p.product_id] ?? ''}
+                      onChange={(e) => setPriceInputs({ ...priceInputs, [p.product_id]: e.target.value })}
+                      className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+                    />
+                    <button
+                      onClick={() => handleSetPrice(p.code, p.product_id)}
+                      className="rounded bg-gray-700 px-2 py-1 text-xs text-white hover:bg-gray-800"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   )
