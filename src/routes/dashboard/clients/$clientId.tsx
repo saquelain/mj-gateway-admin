@@ -62,6 +62,15 @@ interface ProductAccess {
   custom_price: string | null
 }
 
+interface ApiKey {
+  id: number
+  keyPrefix: string
+  label: string | null
+  status: string
+  lastUsedAt: string | null
+  createdAt: string
+}
+
 function ClientDetail() {
     console.log('ClientDetail rendering, clientId:', Route.useParams())
 
@@ -80,6 +89,10 @@ function ClientDetail() {
   const [products, setProducts] = useState<ProductAccess[]>([])
   const [priceInputs, setPriceInputs] = useState<Record<number, string>>({})
   const [accessActioning, setAccessActioning] = useState<number | null>(null)
+  const [apiKeys, setApiKeys] = useState<ApiKey[]>([])
+  const [newKeyLabel, setNewKeyLabel] = useState('')
+  const [justGeneratedKey, setJustGeneratedKey] = useState<string | null>(null)
+  const [generatingKey, setGeneratingKey] = useState(false)
 
   function loadDocuments() {
     return apiFetch<{ documents: ClientDocument[] }>(`/admin/clients/${clientId}/documents`)
@@ -91,6 +104,11 @@ function ClientDetail() {
       .then((res) => setProducts(res.products))
   }
 
+  function loadApiKeys() {
+    return apiFetch<{ keys: ApiKey[] }>(`/admin/clients/${clientId}/keys`)
+      .then((res) => setApiKeys(res.keys))
+  }
+
   useEffect(() => {
     Promise.all([
       apiFetch<{ client: ClientDetailData }>(`/admin/clients/${clientId}`),
@@ -99,6 +117,7 @@ function ClientDetail() {
       apiFetch<{ documentTypes: DocumentType[] }>(`/admin/clients/meta/document-types`),
       loadDocuments(),
       loadProducts(),
+      loadApiKeys(),
     ])
       .then(([clientRes, walletRes, txRes, typesRes]) => {
         setClient(clientRes.client)
@@ -182,6 +201,34 @@ function ClientDetail() {
       await loadProducts()
     } catch (err) {
       alert(err instanceof ApiError ? err.message : 'Failed to set price')
+    }
+  }
+
+  async function handleGenerateKey(e: React.FormEvent) {
+    e.preventDefault()
+    setGeneratingKey(true)
+    try {
+      const res = await apiFetch<{ keyId: number; apiKey: string }>(`/admin/clients/${clientId}/keys`, {
+        method: 'POST',
+        body: { label: newKeyLabel || undefined },
+      })
+      setJustGeneratedKey(res.apiKey)
+      setNewKeyLabel('')
+      await loadApiKeys()
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to generate key')
+    } finally {
+      setGeneratingKey(false)
+    }
+  }
+  
+  async function handleRevokeKey(keyId: number) {
+    if (!confirm('Revoke this API key? This cannot be undone.')) return
+    try {
+      await apiFetch(`/admin/clients/${clientId}/keys/${keyId}/revoke`, { method: 'POST' })
+      await loadApiKeys()
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Failed to revoke key')
     }
   }
 
@@ -379,6 +426,75 @@ function ClientDetail() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-6 rounded bg-white p-4 shadow-sm">
+        <h2 className="mb-3 font-semibold text-gray-700">API Keys</h2>
+
+        {justGeneratedKey && (
+          <div className="mb-4 rounded border border-yellow-300 bg-yellow-50 p-3 text-sm">
+            <p className="mb-1 font-medium text-yellow-800">Save this key now — it will not be shown again:</p>
+            <code className="block break-all rounded bg-white p-2 text-xs">{justGeneratedKey}</code>
+            <button
+              onClick={() => setJustGeneratedKey(null)}
+              className="mt-2 text-xs text-yellow-700 underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <table className="mb-4 w-full text-left text-sm">
+          <thead>
+            <tr className="border-b text-gray-500">
+              <th className="py-2">Prefix</th>
+              <th className="py-2">Label</th>
+              <th className="py-2">Status</th>
+              <th className="py-2">Last Used</th>
+              <th className="py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {apiKeys.map((k) => (
+              <tr key={k.id} className="border-b">
+                <td className="py-2 font-mono text-xs">{k.keyPrefix}••••</td>
+                <td className="py-2">{k.label ?? '—'}</td>
+                <td className="py-2 capitalize">{k.status}</td>
+                <td className="py-2 text-gray-500">{k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : 'Never'}</td>
+                <td className="py-2">
+                  {k.status === 'active' && (
+                    <button
+                      onClick={() => handleRevokeKey(k.id)}
+                      className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {apiKeys.length === 0 && <p className="mb-4 text-center text-gray-400">No API keys generated yet</p>}
+
+        <form onSubmit={handleGenerateKey} className="flex items-end gap-3 border-t pt-4">
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Label (optional)</label>
+            <input
+              value={newKeyLabel}
+              onChange={(e) => setNewKeyLabel(e.target.value)}
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+              placeholder="e.g. Production key"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={generatingKey}
+            className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {generatingKey ? 'Generating...' : 'Generate New Key'}
+          </button>
+        </form>
       </div>
     </div>
   )
