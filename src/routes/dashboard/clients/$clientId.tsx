@@ -22,6 +22,36 @@ interface WalletData {
   currency: string
 }
 
+interface Transaction {
+  id: number
+  amount: string
+  type: string
+  reference: string | null
+  balanceAfter: string
+  notes: string | null
+  createdAt: string
+}
+
+interface DocumentType {
+  id: number
+  code: string
+  name: string
+  isMandatory: boolean
+}
+
+interface ClientDocument {
+  id: number
+  docTypeId: number
+  docTypeCode: string
+  docTypeName: string
+  fileName: string
+  docNumber: string | null
+  status: string
+  remarks: string | null
+  uploadedByType: string
+  createdAt: string
+}
+
 function ClientDetail() {
     console.log('ClientDetail rendering, clientId:', Route.useParams())
 
@@ -30,15 +60,32 @@ function ClientDetail() {
   const [wallet, setWallet] = useState<WalletData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [documents, setDocuments] = useState<ClientDocument[]>([])
+  const [docTypes, setDocTypes] = useState<DocumentType[]>([])
+  const [uploadDocType, setUploadDocType] = useState('')
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadDocNumber, setUploadDocNumber] = useState('')
+  const [uploading, setUploading] = useState(false)
+
+  function loadDocuments() {
+    return apiFetch<{ documents: ClientDocument[] }>(`/admin/clients/${clientId}/documents`)
+      .then((res) => setDocuments(res.documents))
+  }
 
   useEffect(() => {
     Promise.all([
       apiFetch<{ client: ClientDetailData }>(`/admin/clients/${clientId}`),
       apiFetch<WalletData>(`/admin/clients/${clientId}/wallet`),
+      apiFetch<{ transactions: Transaction[] }>(`/admin/clients/${clientId}/wallet/transactions?limit=20`),
+      apiFetch<{ documentTypes: DocumentType[] }>(`/admin/clients/meta/document-types`),
+      loadDocuments(),
     ])
-      .then(([clientRes, walletRes]) => {
+      .then(([clientRes, walletRes, txRes, typesRes]) => {
         setClient(clientRes.client)
         setWallet(walletRes)
+        setTransactions(txRes.transactions)
+        setDocTypes(typesRes.documentTypes)
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : 'Failed to load client'))
       .finally(() => setLoading(false))
@@ -47,6 +94,48 @@ function ClientDetail() {
   if (loading) return <p className="text-gray-500">Loading...</p>
   if (error) return <p className="text-red-600">{error}</p>
   if (!client) return null
+
+  async function handleUpload(e: React.FormEvent) {
+    e.preventDefault()
+    if (!uploadFile || !uploadDocType) return
+    setUploading(true)
+  
+    const formData = new FormData()
+    formData.append('file', uploadFile)
+    formData.append('docTypeCode', uploadDocType)
+    if (uploadDocNumber) formData.append('docNumber', uploadDocNumber)
+  
+    try {
+      await apiFetch(`/admin/clients/${clientId}/documents`, {
+        method: 'POST',
+        body: formData,
+        isFormData: true,
+      })
+      setUploadFile(null)
+      setUploadDocType('')
+      setUploadDocNumber('')
+      await loadDocuments()
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Upload failed')
+    } finally {
+      setUploading(false)
+    }
+  }
+  
+  async function handleReview(docId: number, decision: 'verified' | 'rejected') {
+    try {
+      await apiFetch(`/admin/clients/${clientId}/documents/${docId}/review`, {
+        method: 'PATCH',
+        body: { decision },
+      })
+      await loadDocuments()
+      // Refresh client info too, in case kycStatus changed
+      const clientRes = await apiFetch<{ client: ClientDetailData }>(`/admin/clients/${clientId}`)
+      setClient(clientRes.client)
+    } catch (err) {
+      alert(err instanceof ApiError ? err.message : 'Review failed')
+    }
+  }
 
   return (
     <div>
@@ -73,6 +162,121 @@ function ClientDetail() {
             </p>
           )}
         </div>
+      </div>
+
+      <div className="mt-6 rounded bg-white p-4 shadow-sm">
+        <h2 className="mb-3 font-semibold text-gray-700">Recent Transactions</h2>
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b text-gray-500">
+              <th className="py-2">Date</th>
+              <th className="py-2">Type</th>
+              <th className="py-2">Reference</th>
+              <th className="py-2 text-right">Amount</th>
+              <th className="py-2 text-right">Balance After</th>
+            </tr>
+          </thead>
+          <tbody>
+            {transactions.map((t) => (
+              <tr key={t.id} className="border-b">
+                <td className="py-2">{new Date(t.createdAt).toLocaleString()}</td>
+                <td className="py-2 capitalize">{t.type}</td>
+                <td className="py-2 text-gray-500">{t.reference ?? '—'}</td>
+                <td className={`py-2 text-right font-medium ${Number(t.amount) < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                  {Number(t.amount) < 0 ? '' : '+'}{t.amount}
+                </td>
+                <td className="py-2 text-right">₹{t.balanceAfter}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {transactions.length === 0 && <p className="py-4 text-center text-gray-400">No transactions yet</p>}
+      </div>
+
+      <div className="mt-6 rounded bg-white p-4 shadow-sm">
+        <h2 className="mb-3 font-semibold text-gray-700">KYC Documents</h2>
+
+        <table className="mb-4 w-full text-left text-sm">
+          <thead>
+            <tr className="border-b text-gray-500">
+              <th className="py-2">Type</th>
+              <th className="py-2">File</th>
+              <th className="py-2">Doc Number</th>
+              <th className="py-2">Status</th>
+              <th className="py-2">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {documents.map((d) => (
+              <tr key={d.id} className="border-b">
+                <td className="py-2">{d.docTypeName}</td>
+                <td className="py-2 text-gray-500">{d.fileName}</td>
+                <td className="py-2">{d.docNumber ?? '—'}</td>
+                <td className="py-2 capitalize">{d.status}</td>
+                <td className="py-2">
+                  {d.status === 'pending' && (
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleReview(d.id, 'verified')}
+                        className="rounded bg-green-600 px-2 py-1 text-xs text-white hover:bg-green-700"
+                      >
+                        Verify
+                      </button>
+                      <button
+                        onClick={() => handleReview(d.id, 'rejected')}
+                        className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {documents.length === 0 && <p className="mb-4 text-center text-gray-400">No documents uploaded yet</p>}
+
+        <form onSubmit={handleUpload} className="flex items-end gap-3 border-t pt-4">
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Document Type</label>
+            <select
+              value={uploadDocType}
+              onChange={(e) => setUploadDocType(e.target.value)}
+              required
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+            >
+              <option value="">Select...</option>
+              {docTypes.map((t) => (
+                <option key={t.id} value={t.code}>{t.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Doc Number (optional)</label>
+            <input
+              value={uploadDocNumber}
+              onChange={(e) => setUploadDocNumber(e.target.value)}
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">File</label>
+            <input
+              type="file"
+              onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+              required
+              className="text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={uploading}
+            className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
+          >
+            {uploading ? 'Uploading...' : 'Upload'}
+          </button>
+        </form>
       </div>
     </div>
   )
