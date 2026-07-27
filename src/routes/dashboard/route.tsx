@@ -33,6 +33,9 @@ function DashboardLayout() {
           <Link to="/dashboard/topups" className="rounded px-2 py-1 hover:bg-gray-800">
             Top-up Approvals
           </Link>
+          <Link to="/dashboard/document-types" className="rounded px-2 py-1 hover:bg-gray-800">
+        Document Types
+        </Link>
         </nav>
       </aside>
 

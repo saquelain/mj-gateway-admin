@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DashboardRouteRouteImport } from './routes/dashboard/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
+import { Route as DashboardDocumentTypesRouteImport } from './routes/dashboard/document-types'
 import { Route as DashboardTopupsRouteImport } from './routes/dashboard/topups'
 import { Route as DashboardClientsIndexRouteImport } from './routes/dashboard/clients/index'
 import { Route as DashboardClientsClientIdRouteImport } from './routes/dashboard/clients/$clientId'
@@ -37,6 +38,11 @@ const DashboardIndexRoute = DashboardIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardDocumentTypesRoute = DashboardDocumentTypesRouteImport.update({
+  id: '/document-types',
+  path: '/document-types',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardTopupsRoute = DashboardTopupsRouteImport.update({
   id: '/topups',
   path: '/topups',
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/dashboard/document-types': typeof DashboardDocumentTypesRoute
   '/dashboard/topups': typeof DashboardTopupsRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/dashboard/document-types': typeof DashboardDocumentTypesRoute
   '/dashboard/topups': typeof DashboardTopupsRoute
   '/dashboard': typeof DashboardIndexRoute
   '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/dashboard/document-types': typeof DashboardDocumentTypesRoute
   '/dashboard/topups': typeof DashboardTopupsRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/dashboard/clients/$clientId': typeof DashboardClientsClientIdRoute
@@ -87,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/dashboard/document-types'
     | '/dashboard/topups'
     | '/dashboard/'
     | '/dashboard/clients/$clientId'
@@ -95,6 +105,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/dashboard/document-types'
     | '/dashboard/topups'
     | '/dashboard'
     | '/dashboard/clients/$clientId'
@@ -104,6 +115,7 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/dashboard/document-types'
     | '/dashboard/topups'
     | '/dashboard/'
     | '/dashboard/clients/$clientId'
@@ -146,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardIndexRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/dashboard/document-types': {
+      id: '/dashboard/document-types'
+      path: '/document-types'
+      fullPath: '/dashboard/document-types'
+      preLoaderRoute: typeof DashboardDocumentTypesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/dashboard/topups': {
       id: '/dashboard/topups'
       path: '/topups'
@@ -171,6 +190,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface DashboardRouteRouteChildren {
+  DashboardDocumentTypesRoute: typeof DashboardDocumentTypesRoute
   DashboardTopupsRoute: typeof DashboardTopupsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardClientsClientIdRoute: typeof DashboardClientsClientIdRoute
@@ -178,6 +198,7 @@ interface DashboardRouteRouteChildren {
 }
 
 const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
+  DashboardDocumentTypesRoute: DashboardDocumentTypesRoute,
   DashboardTopupsRoute: DashboardTopupsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardClientsClientIdRoute: DashboardClientsClientIdRoute,
