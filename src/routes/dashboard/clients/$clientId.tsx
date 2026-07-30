@@ -66,6 +66,7 @@ interface ApiKey {
   id: number
   keyPrefix: string
   label: string | null
+  mode: string
   status: string
   lastUsedAt: string | null
   createdAt: string
@@ -93,6 +94,7 @@ function ClientDetail() {
   const [newKeyLabel, setNewKeyLabel] = useState('')
   const [justGeneratedKey, setJustGeneratedKey] = useState<string | null>(null)
   const [generatingKey, setGeneratingKey] = useState(false)
+  const [newKeyMode, setNewKeyMode] = useState<'live' | 'test'>('live')
 
   function loadDocuments() {
     return apiFetch<{ documents: ClientDocument[] }>(`/admin/clients/${clientId}/documents`)
@@ -210,7 +212,7 @@ function ClientDetail() {
     try {
       const res = await apiFetch<{ keyId: number; apiKey: string }>(`/admin/clients/${clientId}/keys`, {
         method: 'POST',
-        body: { label: newKeyLabel || undefined },
+        body: { label: newKeyLabel || undefined, mode: newKeyMode },
       })
       setJustGeneratedKey(res.apiKey)
       setNewKeyLabel('')
@@ -449,6 +451,7 @@ function ClientDetail() {
             <tr className="border-b text-gray-500">
               <th className="py-2">Prefix</th>
               <th className="py-2">Label</th>
+              <th className="py-2">Mode</th>
               <th className="py-2">Status</th>
               <th className="py-2">Last Used</th>
               <th className="py-2">Actions</th>
@@ -459,6 +462,7 @@ function ClientDetail() {
               <tr key={k.id} className="border-b">
                 <td className="py-2 font-mono text-xs">{k.keyPrefix}••••</td>
                 <td className="py-2">{k.label ?? '—'}</td>
+                <td className="py-2 uppercase">{k.mode}</td>
                 <td className="py-2 capitalize">{k.status}</td>
                 <td className="py-2 text-gray-500">{k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : 'Never'}</td>
                 <td className="py-2">
@@ -486,6 +490,17 @@ function ClientDetail() {
               className="rounded border border-gray-300 px-2 py-1 text-sm"
               placeholder="e.g. Production key"
             />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-gray-500">Mode</label>
+            <select
+              value={newKeyMode}
+              onChange={(e) => setNewKeyMode(e.target.value as 'live' | 'test')}
+              className="rounded border border-gray-300 px-2 py-1 text-sm"
+            >
+              <option value="live">Live</option>
+              <option value="test">Test</option>
+            </select>
           </div>
           <button
             type="submit"
